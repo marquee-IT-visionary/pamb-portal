@@ -442,9 +442,18 @@
     let rows = assets.filter((a) => !q || (a.id + a.title + a.loc + a.suburb + typePlural(a.type)).toLowerCase().includes(q));
     Object.entries(f).forEach(([k, v]) => { if (v) rows = rows.filter((a) => String(val[k](a) ?? '').toLowerCase().includes(v.toLowerCase())); });
     const advF = [['id', 'Asset ID'], ['type', 'Asset Type'], ['title', 'Asset Title'], ['loc', 'Location'], ['suburb', 'Suburb']];
+    const cols = [['id', 'Asset ID'], ['type', 'Asset Type'], ['title', 'Asset Title'], ['loc', 'Location'], ['suburb', 'Suburb'], ['score', 'Priority Score']];
+    const sv = JSON.parse(sessionStorage.getItem('asort') || '{}'), sk = sv.k, sd = sv.d === 'desc' ? -1 : 1;
+    const keyOf = (a, k) => (k === 'score' ? weighted(scoresOf(a.id)) : k === 'type' ? typePlural(a.type) : a[k]);
+    if (sk) rows = rows.slice().sort((x, y) => { const p = keyOf(x, sk), q2 = keyOf(y, sk); return (typeof p === 'number' ? p - q2 : String(p).localeCompare(String(q2), undefined, { numeric: true })) * sd; });
     app.innerHTML = `<h1>List of Assets</h1><div class="row search"><input id="q" placeholder="Search by Asset ID, title, location or suburb" value="${esc(sessionStorage.getItem('aq') || '')}"><button class="btn" id="sq">Search</button><button class="btn alt" id="adv">Advanced Search ${adv ? '▲' : '▼'}</button></div>
     ${adv ? `<div class="panel" style="margin-top:14px"><h2>Advanced Search</h2><div class="body"><div class="g4 f">${advF.map(([k, l]) => `<div><label>${l}</label><input data-f="${k}" value="${esc(f[k] || '')}"></div>`).join('')}</div><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn alt" id="asCancel">Cancel</button><button class="btn" id="asGo">Search</button></div></div></div>` : ''}
-    <div class="scroll" style="margin-top:16px"><table class="tbl"><thead><tr><th>Asset ID</th><th>Asset Type</th><th>Asset Title</th><th>Location</th><th>Suburb</th><th>Action</th></tr></thead><tbody>${rows.map((a) => `<tr><td><a href="#/asset/${esc(a.id)}">${esc(a.id)}</a></td><td>${esc(typePlural(a.type))}</td><td>${esc(a.title)}</td><td>${esc(a.loc)}</td><td>${esc(a.suburb)}</td><td><a href="#/asset/${esc(a.id)}">View</a> | <a href="#/asset/${esc(a.id)}">Edit</a></td></tr>`).join('') || '<tr><td colspan="6">No data found</td></tr>'}</tbody></table></div><p class="muted">Showing ${rows.length} of ${assets.length} results</p>`;
+    <div class="scroll" style="margin-top:16px"><table class="tbl"><thead><tr>${cols.map(([k, l]) => `<th class="sortable" data-sort="${k}" title="Click to sort" style="cursor:pointer;user-select:none">${l} ${sk === k ? (sd > 0 ? '▲' : '▼') : '<span style="opacity:.35">⇅</span>'}</th>`).join('')}<th>Action</th></tr></thead><tbody>${rows.map((a) => `<tr><td><a href="#/asset/${esc(a.id)}">${esc(a.id)}</a></td><td>${esc(typePlural(a.type))}</td><td>${esc(a.title)}</td><td>${esc(a.loc)}</td><td>${esc(a.suburb)}</td><td><b>${weighted(scoresOf(a.id)).toFixed(2)}</b></td><td><a href="#/asset/${esc(a.id)}">View</a> | <a href="#/asset/${esc(a.id)}">Edit</a></td></tr>`).join('') || '<tr><td colspan="7">No data found</td></tr>'}</tbody></table></div><p class="muted">Showing ${rows.length} of ${assets.length} results. Click a column heading to sort; sort Priority Score high to low to see which asset to fix first.</p>`;
+    $$('[data-sort]').forEach((h) => (h.onclick = () => {
+      const k = h.dataset.sort, first = k === 'score' ? 'desc' : 'asc';
+      sessionStorage.setItem('asort', JSON.stringify({ k, d: sk === k ? (sv.d === 'asc' ? 'desc' : 'asc') : first }));
+      views.assets();
+    }));
     $('#sq').onclick = () => { sessionStorage.setItem('aq', $('#q').value); views.assets(); };
     $('#q').onkeydown = (e) => e.key === 'Enter' && $('#sq').click();
     $('#adv').onclick = () => { sessionStorage.setItem('aadv', adv ? '0' : '1'); views.assets(); };
@@ -595,12 +604,14 @@
     const sc = scoresOf(id);
     return `<table class="tbl"><thead><tr><th>Attribute</th><th>Measure</th><th>Score (1-5)</th><th>Weight</th><th>Weighted</th></tr></thead><tbody>${MPS_ATTRS.map((a, i) => `<tr><td>${a.name}</td><td>${a.measure}</td><td>${editable ? `<select data-mps="${i}">${[1, 2, 3, 4, 5].map((n) => `<option ${n === +sc[i] ? 'selected' : ''}>${n}</option>`).join('')}</select>` : sc[i]}</td><td>${a.w}%</td><td>${(sc[i] * a.w / 100).toFixed(2)}</td></tr>`).join('')}<tr><th colspan="3">Maintenance priority score (max 5.00)</th><th>100%</th><th data-mtot>${weighted(sc).toFixed(2)}</th></tr></tbody></table>`;
   };
+  const priBadge = (id) => `<div class="pri"><span>Maintenance priority score</span><b>${weighted(scoresOf(id)).toFixed(2)}</b><small>/ 5.00 &middot; highest score is fixed first</small></div>`;
   function mountMps(host, id) {
     host.innerHTML = `<div class="panel"><h2>Maintenance Priority Scoring</h2><div class="body scroll"><p class="muted">Score each attribute 1-5 (5 = highest need for maintenance). The weighted total decides priority.</p>${mpsTable(id, true)}</div></div>`;
     $$('[data-mps]', host).forEach((s) => (s.onchange = () => {
       const arr = scoresOf(id).slice(); arr[+s.dataset.mps] = +s.value; MPS[id] = arr;
       try { localStorage.setItem(SKEY, JSON.stringify(MPS)); } catch { /* ignore */ }
       mountMps(host, id);
+      const mb = document.getElementById('mb'); if (mb) mb.innerHTML = priBadge(id);
     }));
   }
   views.prioritization = () => {
@@ -649,7 +660,7 @@
       projects: projPanel('inflight', 'In-Flight Projects') + projPanel('future', 'Future Projects'),
       risks: riskPanel(),
       grants: grantTbl('In-flight Projects based on Grants Approval', grants.filter((g) => g.status === 'Approved')) + grantTbl('Pipeline Grants Submission', grants.filter((g) => g.status !== 'Approved')),
-      maintenance: '<div id="mt"></div><div id="mp" style="margin-top:16px"></div>',
+      maintenance: `<div id="mb">${priBadge(d.id)}</div><div id="mt"></div><div id="mp" style="margin-top:16px"></div>`,
     }[sub];
     host.innerHTML = `<div class="tbar">${['details', 'projects', 'risks', 'grants', 'maintenance'].map((s) => `<button data-s="${s}" class="${s === sub ? 'on' : ''}">${s === 'risks' ? 'Risk' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>${body}${st.footer || ''}`;
     if (sub === 'maintenance') { mountMaint($('#mt', host), { assetId: d.id }); mountMps($('#mp', host), d.id); }

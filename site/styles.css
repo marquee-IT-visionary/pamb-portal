@@ -82,6 +82,9 @@ input[type=checkbox]{width:auto}textarea{min-height:90px}
 .tbl.cmp th,.tbl.cmp td{text-align:left;padding:14px 12px;background:transparent;border:0;border-bottom:1px solid #222}
 .tbl.cmp th{font-size:14px;font-weight:700;color:#111;vertical-align:bottom;border-bottom:2px solid #111}
 .tbl.cmp tbody tr:hover td{background:transparent}
+.pri{display:flex;align-items:baseline;gap:12px;background:#eef3fb;border-left:5px solid #1c3370;padding:10px 16px;margin-bottom:16px}
+.pri b{font-size:26px;color:#1c3370}
+.pri small{color:#555}
 .mgrid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;align-items:start}
 .mgrid .tbl td{vertical-align:top}.mgrid .tbl input,.mgrid .tbl select{width:100%;min-width:120px}
 .thumbs{display:flex;flex-wrap:wrap;gap:6px;min-width:130px}
