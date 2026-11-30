@@ -450,15 +450,12 @@
     }
   };
   // ---- Maintenance items (images linked to an asset) ----
-  const MKEY = 'pamb.maint.v1';
+  const MKEY = 'pamb.maint.v2';
   const SOURCES = ['In-cab technology', 'Manual photo', 'Moving vehicle', 'Garbage truck camera', 'Drone', 'Other'];
-  const svgUri = (inner) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${inner}</svg>`);
-  const potholeImg = (cx, cy, rx, ry) => svgUri(`<defs><radialGradient id="g"><stop offset="0" stop-color="#101010"/><stop offset=".75" stop-color="#262626"/><stop offset="1" stop-color="#4a4a4a"/></radialGradient></defs><rect width="800" height="600" fill="#6d7075"/>${Array.from({ length: 160 }, (_, i) => `<circle cx="${(i * 97) % 800}" cy="${(i * 53) % 600}" r="${1 + (i % 3)}" fill="${i % 2 ? '#7d8085' : '#5b5e63'}"/>`).join('')}<rect x="0" y="40" width="800" height="14" fill="#e8c93a" opacity=".85"/><ellipse cx="${cx}" cy="${cy}" rx="${rx + 18}" ry="${ry + 14}" fill="#55585c"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#g)"/><path d="M${cx - rx - 20} ${cy} l-70 -35 M${cx + rx + 20} ${cy - 10} l80 -50 M${cx} ${cy + ry + 14} l-20 70" stroke="#2f3235" stroke-width="4" fill="none"/>${[[-30, -5], [20, 15], [45, -12], [-5, 22]].map(([x, y]) => `<ellipse cx="${cx + x}" cy="${cy + y}" rx="9" ry="6" fill="#777"/>`).join('')}`);
-  const crackImg = () => svgUri('<rect width="800" height="600" fill="#b9b6ae"/>' + Array.from({ length: 140 }, (_, i) => `<circle cx="${(i * 89) % 800}" cy="${(i * 61) % 600}" r="${1 + (i % 3)}" fill="${i % 2 ? '#c8c5bd' : '#a7a49c'}"/>`).join('') + '<path d="M80 40 L210 150 L180 250 L330 330 L290 420 L450 500 L430 580" stroke="#2a2a2a" stroke-width="6" fill="none" stroke-linejoin="bevel"/><path d="M210 150 L320 120 M330 330 L470 300 M290 420 L180 470" stroke="#3a3a3a" stroke-width="3" fill="none"/><rect x="560" y="60" width="150" height="40" fill="#fff" opacity=".8"/><text x="570" y="88" font-family="Arial" font-size="22" fill="#222">3 mm crack</text>');
   const seedMaint = () => [
-    { id: 'MNT-1', assetId: 'RAMS-4410', taken: '2025-11-24T08:15', source: 'In-cab technology', images: [potholeImg(400, 320, 150, 90), potholeImg(430, 300, 220, 140)] },
-    { id: 'MNT-2', assetId: 'BIS-9561', taken: '2025-11-25T14:40', source: 'Manual photo', images: [crackImg()] },
-    { id: 'MNT-3', assetId: 'RAMS-1234', taken: '2025-11-26T06:05', source: 'Garbage truck camera', images: [potholeImg(360, 340, 110, 70)] },
+    { id: 'MNT-1', assetId: 'RAMS-4410', taken: '2026-11-26T06:05', source: 'Garbage truck camera', images: ['img/pothole-truck-1.jpg', 'img/pothole-truck-2.jpg'] },
+    { id: 'MNT-2', assetId: 'BIS-9561', taken: '2026-11-25T14:40', source: 'Manual photo', images: ['img/bridge-crack-1.jpg', 'img/bridge-crack-2.jpg', 'img/bridge-crack-3.jpg'] },
+    { id: 'MNT-3', assetId: 'RAMS-1234', taken: '2026-11-27T05:48', source: 'Garbage truck camera', images: ['img/pothole-truck-3.jpg', 'img/pothole-truck-4.jpg'] },
   ];
   let MAINT;
   try { MAINT = JSON.parse(localStorage.getItem(MKEY)) || seedMaint(); } catch { MAINT = seedMaint(); }
