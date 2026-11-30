@@ -263,6 +263,7 @@
       }
       if ($('#tab [data-k="riskId"]')) p.risk.rid = p.riskId; else if ($('#tab [data-k="risk.rid"]')) p.riskId = p.risk.rid;
       if (riskTitle(p.riskId)) p.risk.title = riskTitle(p.riskId);
+      p.risk.asset = p.assetId;
       if ($('#tab [data-k="prereq"]')) {
         if (p.prereq && !p.gated && !p.gatedId.trim()) { toast('Enter a Gated Project ID once all pre-requisites are complete.', 'err'); return; }
       }
@@ -327,9 +328,19 @@
     },
     risk(p) {
       const r = p.risk;
-      $('#tab').innerHTML = `<div class="panel"><h2>Risk Identification</h2><div class="body g4 f">${F('risk.title', 'Risk Title', r.title)}<div class="f"><label>Risk ID</label>${riskSel('data-k="risk.rid"', r.rid)}</div>${F('risk.asset', 'Asset ID', r.asset)}${F('risk.cat', 'Risk Category', r.cat)}</div></div>
+      const riskOpts = (aid) => `<option value="">Select risk</option>${RISKS.filter((x) => x.assetId === aid).map((x) => `<option value="${esc(x.id)}" ${x.id === p.riskId ? 'selected' : ''}>${esc(x.id)} – ${esc(x.title)}</option>`).join('')}`;
+      const linkMsg = () => (p.assetId && p.riskId ? `Linked: ${p.assetId} ↔ ${p.riskId}` : 'Not linked');
+      $('#tab').innerHTML = `<div class="panel"><h2>Risk Identification</h2><div class="body g4 f"><div class="f"><label>Asset ID</label><select data-k="assetId" id="rAsset"><option value="">Select asset</option>${assets.map((a) => `<option value="${esc(a.id)}" ${a.id === p.assetId ? 'selected' : ''}>${esc(a.id)} – ${esc(a.title)}</option>`).join('')}</select></div><div class="f"><label>Risk ID</label><select data-k="riskId" id="rRisk">${riskOpts(p.assetId)}</select></div><div class="f"><label>Risk Title</label><input id="rTitle" value="${esc(riskTitle(p.riskId) || r.title)}" readonly></div>${F('risk.cat', 'Risk Category', r.cat)}</div>
+      <div class="body row"><button class="btn" id="rLink">Link Asset &amp; Risk to Project</button><span class="muted" id="rLinkMsg">${esc(linkMsg())}</span></div></div>
       <div class="panel"><h2>Additional Details</h2><div class="body g4 f">${F('risk.owner', 'Risk Owner', r.owner)}${F('risk.created', 'Created', r.created)}${F('risk.due', 'Due date', r.due)}<div><label>Risk Status</label><select data-k="risk.status">${['Open', 'Mitigated', 'Closed'].map((o) => `<option ${o === r.status ? 'selected' : ''}>${o}</option>`).join('')}</select></div></div></div>
       <div class="g2 f"><div><label>Risk Action</label><textarea data-k="risk.action">${esc(r.action)}</textarea></div><div><label>Risk Commentary</label><textarea data-k="risk.comment">${esc(r.comment)}</textarea></div></div>${saveBar(p)}`;
+      $('#rAsset').onchange = (e) => { $('#rRisk').innerHTML = riskOpts(e.target.value); $('#rTitle').value = ''; };
+      $('#rRisk').onchange = (e) => { $('#rTitle').value = riskTitle(e.target.value); };
+      $('#rLink').onclick = () => {
+        if (!$('#rAsset').value || !$('#rRisk').value) return toast('Select an Asset ID and a Risk ID to link.', 'err');
+        $('#save').click();
+        $('#rLinkMsg').textContent = `Linked: ${p.assetId} ↔ ${p.riskId}`;
+      };
       bindSave(p, false, 'Risk saved successfully.');
     },
     financial(p) {
