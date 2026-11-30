@@ -622,7 +622,7 @@
         const ranked = ids.map((id) => ({ a: findAsset(id), s: weighted(scoresOf(id)), sc: scoresOf(id) })).sort((x, y) => y.s - x.s);
         result = `${ranked[0].a.title} (${ranked[0].a.id})`;
         draw();
-        $('#mpres', host).innerHTML = `<div class="panel"><h2>Comparison</h2><div class="body scroll"><table class="tbl"><thead><tr><th>Rank</th><th>Asset</th>${MPS_ATTRS.map((a) => `<th>${a.name} (${a.w}%)</th>`).join('')}<th>Priority score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}</td><td>${esc(r.a.title)} (${esc(r.a.id)})</td>${r.sc.map((n) => `<td>${n}</td>`).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table></div></div>`;
+        $('#mpres', host).innerHTML = `<div class="panel"><h2>Comparison</h2><div class="body scroll"><table class="tbl cmp"><thead><tr><th style="width:6%">Rank</th><th style="width:20%">Asset</th>${MPS_ATTRS.map((a) => `<th>${a.name.replace(' ', '<br>')} (${a.w}%)</th>`).join('')}<th style="width:10%">Priority<br>score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}</td><td style="text-align:left">${esc(r.a.title)} (${esc(r.a.id)})</td>${r.sc.map((n) => `<td>${n}</td>`).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table></div></div>`;
       };
     };
     draw();
