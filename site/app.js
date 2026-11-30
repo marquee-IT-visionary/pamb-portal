@@ -58,7 +58,7 @@
       ].map(([t, a, b, s, e, d]) => ({ type: t, title: a, sub: b, start: s, end: e, days: d, status: 'NEW' })),
     };
   }
-  const AKEY = 'pamb.assets.v2';
+  const AKEY = 'pamb.assets.v3';
   const seedAssets = () => [
     { id: 'BIS-9561', title: 'Parramatta Bridge', type: 'Bridge', riskId: 'RISK-1', loc: 'Parramatta', lat: -33.8136, lng: 151.0034, suburb: 'Parramatta', state: 'NSW', postcode: '2150', intersection: 'Church St & Macquarie St', grants: [{ name: 'Parramatta Bridge Renewal', id: 'GR-1001', status: 'Approved' }] },
     { id: 'RAMS-4410', title: 'Parramatta Road', type: 'Road', riskId: 'RISK-3', loc: 'Parramatta', lat: -33.8150, lng: 151.0011, suburb: 'Granville', state: 'NSW', postcode: '2142', intersection: 'Parramatta Rd & Good St', grants: [] },
@@ -67,6 +67,7 @@
     { id: 'RAMS-2210', title: 'Epping Road Macquarie Park', type: 'Road', riskId: 'RISK-5', loc: 'Mac Park', lat: -33.7769, lng: 151.1180, suburb: 'Macquarie Park', state: 'NSW', postcode: '2113', intersection: 'Epping Rd & Herring Rd', grants: [] },
     { id: 'RAMS-5521', title: 'Gibbon Road Seven Hills', type: 'Road', riskId: 'RISK-3', loc: 'Seven Hills', lat: -33.7727, lng: 150.9396, suburb: 'Seven Hills', state: 'NSW', postcode: '2147', intersection: 'Gibbon Rd & Seven Hills Rd', grants: [] },
     { id: 'RAMS-5530', title: 'Woodbridge Road', type: 'Road', riskId: 'RISK-3', loc: 'Woodbridge', lat: -33.8890, lng: 150.7580, suburb: 'Woodbridge', state: 'NSW', postcode: '2750', intersection: 'Woodbridge Rd & Park Rd', grants: [] },
+    { id: 'BIS-3305', title: 'Gladesville Bridge', type: 'Bridge', riskId: 'RISK-2', loc: 'Gladesville', lat: -33.8317, lng: 151.1380, suburb: 'Gladesville', state: 'NSW', postcode: '2111', intersection: 'Victoria Rd & Burns Bay Rd', grants: [] },
   ];
   let assets;
   try { assets = JSON.parse(localStorage.getItem(AKEY)) || seedAssets(); } catch { assets = seedAssets(); }
@@ -452,11 +453,13 @@
     }
   };
   // ---- Maintenance items (images linked to an asset) ----
-  const MKEY = 'pamb.maint.v2';
+  const MKEY = 'pamb.maint.v3';
   const SOURCES = ['In-cab technology', 'Manual photo', 'Moving vehicle', 'Garbage truck camera', 'Drone', 'Other'];
   const seedMaint = () => [
     { id: 'MNT-1', assetId: 'RAMS-4410', taken: '2026-11-26T06:05', source: 'Manual photo', images: ['img/pothole-parramatta-rd.jpg'] },
-    { id: 'MNT-2', assetId: 'BIS-9561', taken: '2026-11-25T14:40', source: 'Manual photo', images: ['img/bridge-crack-1.jpg', 'img/bridge-crack-2.jpg', 'img/bridge-crack-3.jpg'] },
+    { id: 'MNT-2', assetId: 'BIS-9561', taken: '2026-11-25T14:40', source: 'Manual photo', images: ['img/bridge-real-2.jpg'] },
+    { id: 'MNT-6', assetId: 'BIS-1234', taken: '2026-11-24T10:20', source: 'Drone', images: ['img/bridge-real-1.jpg'] },
+    { id: 'MNT-7', assetId: 'BIS-3305', taken: '2026-11-23T13:05', source: 'Manual photo', images: ['img/bridge-real-3.jpg'] },
     { id: 'MNT-3', assetId: 'RAMS-1234', taken: '2026-11-27T05:48', source: 'Garbage truck camera', images: ['img/pothole-truck-3.jpg', 'img/pothole-truck-4.jpg'] },
     { id: 'MNT-4', assetId: 'RAMS-5521', taken: '2026-11-28T17:30', source: 'Manual photo', images: ['img/pothole-gibbon-rd.jpg'] },
     { id: 'MNT-5', assetId: 'RAMS-5530', taken: '2026-11-29T09:10', source: 'Moving vehicle', images: ['img/pothole-woodbridge-rd.jpg'] },
