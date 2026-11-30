@@ -76,6 +76,21 @@ input[type=checkbox]{width:auto}textarea{min-height:90px}
 .gantt{display:grid;grid-template-columns:200px 1fr;gap:6px 10px;align-items:center;font-size:13px}
 .gantt .trk{background:#eee;height:20px;border-radius:3px;position:relative}.gantt .trk i{position:absolute;top:0;bottom:0;background:var(--green);border-radius:3px}
 .jira{display:grid;grid-template-columns:2fr 1fr;gap:24px}
+.btn.mini{padding:4px 10px;font-size:13px}
+.mgrid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:20px;align-items:start}
+.mgrid .tbl td{vertical-align:top}.mgrid .tbl input,.mgrid .tbl select{width:100%;min-width:120px}
+.thumbs{display:flex;flex-wrap:wrap;gap:6px;min-width:130px}
+.tw{position:relative}.thumb{width:64px;height:64px;object-fit:cover;border:2px solid var(--line);border-radius:4px;cursor:pointer;display:block}
+.thumb.on{border-color:var(--navy);box-shadow:0 0 0 2px var(--navy)}
+.tw .x{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:0;background:var(--red);color:#fff;font-size:12px;line-height:18px;padding:0;cursor:pointer}
+.viewer{border:1px solid var(--line);border-radius:6px;position:sticky;top:12px;overflow:hidden}
+.viewer>h2{background:var(--grey);margin:0;padding:8px 14px}
+.vframe{height:300px;background:#222;overflow:hidden;position:relative;cursor:grab;touch-action:none;display:flex;align-items:center;justify-content:center}
+.vframe img{max-width:100%;max-height:100%;transform-origin:center;user-select:none;-webkit-user-drag:none}
+.vframe .empty{color:#bbb;padding:20px;text-align:center}
+.vbar{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 12px;border-top:1px solid var(--line)}
+.vcap{padding:8px 12px;font-size:13px;color:#444;border-top:1px solid var(--line);min-height:40px}
+@media(max-width:1100px){.mgrid{grid-template-columns:1fr}.viewer{position:static}}
 .muted{color:#666}.pager{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:14px}
 .pager select{width:auto}
 @media(max-width:800px){.home,.cols,.g2,.g3,.g4,.jira{grid-template-columns:1fr}.stage{grid-template-columns:1fr}.brand b{font-size:16px}}
