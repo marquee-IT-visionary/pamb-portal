@@ -129,6 +129,7 @@
     ['Grants', [['List of Grants', '#/list/grants']]],
     ['Risk', [['List of Risks', '#/risks']]],
     ['Maintenance', [['List of Maintenance Items', '#/maintenance']]],
+    ['Maintenance Prioritization', [['Maintenance Prioritization', '#/prioritization']]],
   ];
   const LISTS = {
     grants: ['List of Grants', ['Grant Name', 'Grant ID', 'Council', 'Amount', 'Status'], [['Parramatta Bridge Renewal', 'GR-1001', 'City of Parramatta', '$1,200,000', 'Approved'], ['Newcastle Road Resheeting', 'GR-1002', 'Newcastle', '$850,000', 'Submitted']]],
@@ -575,6 +576,57 @@
     app.innerHTML = '<h1>List of Maintenance Items</h1><p class="muted">Images from inspectors, in-cab technology, vehicles and garbage truck cameras, each linked to an asset ID and its coordinates.</p><div id="mt"></div>';
     mountMaint($('#mt'));
   };
+  // ---- Maintenance priority scoring (1-5 per attribute, weighted) ----
+  const MPS_ATTRS = [
+    { k: 'structural', name: 'Structural condition', measure: 'Crack severity', w: 25 },
+    { k: 'likelihood', name: 'Likelihood of failure', measure: 'Probability crack will worsen', w: 20 },
+    { k: 'consequence', name: 'Consequence of failure', measure: 'Safety impact if asset fails', w: 20 },
+    { k: 'criticality', name: 'Network criticality', measure: 'Importance to transport network', w: 15 },
+    { k: 'life', name: 'Remaining useful life', measure: 'Estimated years remaining (5 = least)', w: 10 },
+    { k: 'cost', name: 'Cost effectiveness', measure: 'Risk reduction per dollar spent', w: 10 },
+  ];
+  const SKEY = 'pamb.mps.v1';
+  const seedScores = { 'BIS-9561': [4, 4, 5, 4, 3, 4], 'RAMS-4410': [4, 3, 4, 5, 3, 3], 'BIS-1234': [5, 4, 5, 3, 4, 3], 'RAMS-1234': [3, 3, 3, 4, 2, 4], 'RAMS-2210': [2, 2, 3, 5, 2, 3], 'RAMS-5521': [3, 4, 2, 2, 3, 4], 'RAMS-5530': [4, 3, 2, 2, 4, 2], 'BIS-3305': [3, 3, 4, 5, 2, 3] };
+  let MPS;
+  try { MPS = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch { MPS = {}; }
+  const scoresOf = (id) => MPS[id] || seedScores[id] || MPS_ATTRS.map(() => 3);
+  const weighted = (arr) => MPS_ATTRS.reduce((s, a, i) => s + (+arr[i] || 0) * a.w / 100, 0);
+  const mpsTable = (id, editable) => {
+    const sc = scoresOf(id);
+    return `<table class="tbl"><thead><tr><th>Attribute</th><th>Measure</th><th>Score (1-5)</th><th>Weight</th><th>Weighted</th></tr></thead><tbody>${MPS_ATTRS.map((a, i) => `<tr><td>${a.name}</td><td>${a.measure}</td><td>${editable ? `<select data-mps="${i}">${[1, 2, 3, 4, 5].map((n) => `<option ${n === +sc[i] ? 'selected' : ''}>${n}</option>`).join('')}</select>` : sc[i]}</td><td>${a.w}%</td><td>${(sc[i] * a.w / 100).toFixed(2)}</td></tr>`).join('')}<tr><th colspan="3">Maintenance priority score (max 5.00)</th><th>100%</th><th data-mtot>${weighted(sc).toFixed(2)}</th></tr></tbody></table>`;
+  };
+  function mountMps(host, id) {
+    host.innerHTML = `<div class="panel"><h2>Maintenance Priority Scoring</h2><div class="body scroll"><p class="muted">Score each attribute 1-5 (5 = highest need for maintenance). The weighted total decides priority.</p>${mpsTable(id, true)}</div></div>`;
+    $$('[data-mps]', host).forEach((s) => (s.onchange = () => {
+      const arr = scoresOf(id).slice(); arr[+s.dataset.mps] = +s.value; MPS[id] = arr;
+      try { localStorage.setItem(SKEY, JSON.stringify(MPS)); } catch { /* ignore */ }
+      mountMps(host, id);
+    }));
+  }
+  views.prioritization = () => {
+    const MAXN = 10;
+    let rows = [''];
+    let result = '';
+    app.innerHTML = '<h1>Maintenance Prioritization</h1><p class="muted">Add up to 10 assets, then compare their maintenance priority scores.</p><div id="mpz"></div>';
+    const host = $('#mpz');
+    const draw = () => {
+      host.innerHTML = `<div class="panel"><div class="body">${rows.map((v, i) => `<div class="row" style="margin-bottom:8px"><div class="f" style="flex:1"><label>Asset ${i + 1}</label><select data-r="${i}"><option value="">Select asset</option>${assets.map((a) => `<option value="${esc(a.id)}" ${a.id === v ? 'selected' : ''}>${esc(a.id)} - ${esc(a.title)}</option>`).join('')}</select></div>${rows.length > 1 ? `<button class="btn alt" data-x="${i}" style="align-self:flex-end">Remove</button>` : ''}</div>`).join('')}
+        <div class="row"><button class="btn alt" data-add ${rows.length >= MAXN ? 'disabled' : ''}>＋ Add Asset (${rows.length}/${MAXN})</button><button class="btn" data-cmp>Compare</button></div>
+        <div class="f" style="margin-top:14px;max-width:520px"><label>Asset to fix first (highest priority)</label><input readonly id="mpwin" value="${esc(result)}" placeholder="Click Compare"></div></div></div><div id="mpres"></div>`;
+      $$('[data-r]', host).forEach((s) => (s.onchange = () => { rows[+s.dataset.r] = s.value; result = ''; draw(); }));
+      $$('[data-x]', host).forEach((b) => (b.onclick = () => { rows.splice(+b.dataset.x, 1); result = ''; draw(); }));
+      $('[data-add]', host).onclick = () => { if (rows.length < MAXN) { rows.push(''); result = ''; draw(); } };
+      $('[data-cmp]', host).onclick = () => {
+        const ids = [...new Set(rows.filter(Boolean))];
+        if (ids.length < 2) { toast('Select at least two different assets to compare.', 'err'); return; }
+        const ranked = ids.map((id) => ({ a: findAsset(id), s: weighted(scoresOf(id)), sc: scoresOf(id) })).sort((x, y) => y.s - x.s);
+        result = `${ranked[0].a.title} (${ranked[0].a.id})`;
+        draw();
+        $('#mpres', host).innerHTML = `<div class="panel"><h2>Comparison</h2><div class="body scroll"><table class="tbl"><thead><tr><th>Rank</th><th>Asset</th>${MPS_ATTRS.map((a) => `<th>${a.name} (${a.w}%)</th>`).join('')}<th>Priority score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}</td><td>${esc(r.a.title)} (${esc(r.a.id)})</td>${r.sc.map((n) => `<td>${n}</td>`).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      };
+    };
+    draw();
+  };
   function assetTabs(host, st) {
     const { d, edit } = st, sub = sessionStorage.getItem('as') || 'details';
     const AF = (k, l) => `<div class="f"><label>${l}</label><input data-ak="${k}" value="${esc(d[k])}" ${k === 'id' || !edit ? 'readonly' : ''}></div>`;
@@ -597,10 +649,10 @@
       projects: projPanel('inflight', 'In-Flight Projects') + projPanel('future', 'Future Projects'),
       risks: riskPanel(),
       grants: grantTbl('In-flight Projects based on Grants Approval', grants.filter((g) => g.status === 'Approved')) + grantTbl('Pipeline Grants Submission', grants.filter((g) => g.status !== 'Approved')),
-      maintenance: '<div id="mt"></div>',
+      maintenance: '<div id="mt"></div><div id="mp" style="margin-top:16px"></div>',
     }[sub];
     host.innerHTML = `<div class="tbar">${['details', 'projects', 'risks', 'grants', 'maintenance'].map((s) => `<button data-s="${s}" class="${s === sub ? 'on' : ''}">${s === 'risks' ? 'Risk' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>${body}${st.footer || ''}`;
-    if (sub === 'maintenance') mountMaint($('#mt', host), { assetId: d.id });
+    if (sub === 'maintenance') { mountMaint($('#mt', host), { assetId: d.id }); mountMps($('#mp', host), d.id); }
     st.read = () => { if (edit) $$('[data-ak]', host).forEach((i) => { if (i.dataset.ak !== 'id') d[i.dataset.ak] = i.value; }); };
     $$('[data-s]', host).forEach((b) => (b.onclick = () => { st.read(); sessionStorage.setItem('as', b.dataset.s); assetTabs(host, st); }));
     if (sub === 'details') {
