@@ -14,3 +14,5 @@ Asset list shows ID, type (Roads/Bridges), title, location and suburb. Asset and
 - Projects start with a Pre-Gate ID only; ticking *All pre-requisites complete* reveals the Gated Project ID. Risks RISK-1..5 can be linked to projects and assets. Sample Pre-Gate-1..3 and PROJ-111..113 are linked to assets.
 
 - Risk menu (List of Risks with search/advanced search, raise/edit risk) and a Risk tab on the Asset screen to link or raise risks.
+
+- Maintenance menu (List of Maintenance Items) and a Maintenance tab on the Asset screen (also shown under a project's Asset tab): rows of Asset ID, name, location, coordinates and date/time taken with multiple image thumbnails, plus a zoomable image viewer with Previous/Next. Add New Maintenance picks an asset, auto-fills its attributes and accepts image uploads (stored in localStorage).

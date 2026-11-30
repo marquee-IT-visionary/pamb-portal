@@ -125,6 +125,7 @@
     ['Assets', [['List of Assets', '#/assets']]],
     ['Grants', [['List of Grants', '#/list/grants']]],
     ['Risk', [['List of Risks', '#/risks']]],
+    ['Maintenance', [['List of Maintenance Items', '#/maintenance']]],
   ];
   const LISTS = {
     grants: ['List of Grants', ['Grant Name', 'Grant ID', 'Council', 'Amount', 'Status'], [['Parramatta Bridge Renewal', 'GR-1001', 'City of Parramatta', '$1,200,000', 'Approved'], ['Newcastle Road Resheeting', 'GR-1002', 'Newcastle', '$850,000', 'Submitted']]],
@@ -448,6 +449,128 @@
       $('#asGo').onclick = () => { const o = {}; $$('[data-f]').forEach((i) => (o[i.dataset.f] = i.value)); sessionStorage.setItem('af', JSON.stringify(o)); views.assets(); };
     }
   };
+  // ---- Maintenance items (images linked to an asset) ----
+  const MKEY = 'pamb.maint.v1';
+  const SOURCES = ['In-cab technology', 'Manual photo', 'Moving vehicle', 'Garbage truck camera', 'Drone', 'Other'];
+  const svgUri = (inner) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">${inner}</svg>`);
+  const potholeImg = (cx, cy, rx, ry) => svgUri(`<defs><radialGradient id="g"><stop offset="0" stop-color="#101010"/><stop offset=".75" stop-color="#262626"/><stop offset="1" stop-color="#4a4a4a"/></radialGradient></defs><rect width="800" height="600" fill="#6d7075"/>${Array.from({ length: 160 }, (_, i) => `<circle cx="${(i * 97) % 800}" cy="${(i * 53) % 600}" r="${1 + (i % 3)}" fill="${i % 2 ? '#7d8085' : '#5b5e63'}"/>`).join('')}<rect x="0" y="40" width="800" height="14" fill="#e8c93a" opacity=".85"/><ellipse cx="${cx}" cy="${cy}" rx="${rx + 18}" ry="${ry + 14}" fill="#55585c"/><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="url(#g)"/><path d="M${cx - rx - 20} ${cy} l-70 -35 M${cx + rx + 20} ${cy - 10} l80 -50 M${cx} ${cy + ry + 14} l-20 70" stroke="#2f3235" stroke-width="4" fill="none"/>${[[-30, -5], [20, 15], [45, -12], [-5, 22]].map(([x, y]) => `<ellipse cx="${cx + x}" cy="${cy + y}" rx="9" ry="6" fill="#777"/>`).join('')}`);
+  const crackImg = () => svgUri('<rect width="800" height="600" fill="#b9b6ae"/>' + Array.from({ length: 140 }, (_, i) => `<circle cx="${(i * 89) % 800}" cy="${(i * 61) % 600}" r="${1 + (i % 3)}" fill="${i % 2 ? '#c8c5bd' : '#a7a49c'}"/>`).join('') + '<path d="M80 40 L210 150 L180 250 L330 330 L290 420 L450 500 L430 580" stroke="#2a2a2a" stroke-width="6" fill="none" stroke-linejoin="bevel"/><path d="M210 150 L320 120 M330 330 L470 300 M290 420 L180 470" stroke="#3a3a3a" stroke-width="3" fill="none"/><rect x="560" y="60" width="150" height="40" fill="#fff" opacity=".8"/><text x="570" y="88" font-family="Arial" font-size="22" fill="#222">3 mm crack</text>');
+  const seedMaint = () => [
+    { id: 'MNT-1', assetId: 'RAMS-4410', taken: '2025-11-24T08:15', source: 'In-cab technology', images: [potholeImg(400, 320, 150, 90), potholeImg(430, 300, 220, 140)] },
+    { id: 'MNT-2', assetId: 'BIS-9561', taken: '2025-11-25T14:40', source: 'Manual photo', images: [crackImg()] },
+    { id: 'MNT-3', assetId: 'RAMS-1234', taken: '2025-11-26T06:05', source: 'Garbage truck camera', images: [potholeImg(360, 340, 110, 70)] },
+  ];
+  let MAINT;
+  try { MAINT = JSON.parse(localStorage.getItem(MKEY)) || seedMaint(); } catch { MAINT = seedMaint(); }
+  const saveMaint = () => { try { localStorage.setItem(MKEY, JSON.stringify(MAINT)); return true; } catch { toast('Browser storage is full. Remove some images and try again.', 'err'); return false; } };
+  const nextMaintId = () => 'MNT-' + (Math.max(0, ...MAINT.map((m) => parseInt(String(m.id).replace(/\D/g, ''), 10) || 0)) + 1);
+  const fmtDT = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleString('en-AU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); };
+  const nowLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  const readImage = (file) => new Promise((res, rej) => {
+    const fr = new FileReader();
+    fr.onerror = rej;
+    fr.onload = () => {
+      const im = new Image(); im.onerror = rej;
+      im.onload = () => {
+        const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+        c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.8));
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+
+  // Maintenance table + zoomable multi-image viewer. assetId limits the list to one asset (asset / project screens).
+  function mountMaint(host, { assetId } = {}) {
+    let draft = null, sel = 0, scale = 1, tx = 0, ty = 0, target = null;
+    const rowsNow = () => MAINT.filter((m) => !assetId || m.assetId === assetId).sort((a, b) => String(b.taken).localeCompare(String(a.taken)));
+    let gallery = [];
+    const info = (id) => findAsset(id) || {};
+    const cells = (id) => { const a = info(id); return a.id ? [esc(a.title), esc([a.loc, a.suburb].filter((v, i, r) => v && r.indexOf(v) === i).join(', ')), esc(validCoords(a) ? `${(+a.lat).toFixed(5)}, ${(+a.lng).toFixed(5)}` : '')] : ['', '', '']; };
+    const thumbs = (key, imgs, g0, removable) => `<div class="thumbs">${imgs.map((src, i) => `<div class="tw"><img class="thumb ${g0 >= 0 && g0 + i === sel ? 'on' : ''}" src="${src}" ${g0 >= 0 ? `data-g="${g0 + i}"` : ''} alt="Maintenance image ${i + 1}">${removable ? `<button class="x" data-rmimg="${key}:${i}" title="Remove image">×</button>` : ''}</div>`).join('')}<button class="btn alt mini" data-addimg="${key}" title="Upload images">＋ Image</button></div>`;
+    function draw() {
+      const rows = rowsNow(); gallery = [];
+      const body = rows.map((m) => {
+        const g0 = gallery.length; m.images.forEach((src) => gallery.push({ src, m }));
+        const [nm, loc, co] = cells(m.assetId);
+        return `<tr><td><a href="#/asset/${esc(m.assetId)}">${esc(m.assetId)}</a></td><td>${nm}</td><td>${loc}</td><td>${co}</td><td>${esc(fmtDT(m.taken))}<div class="muted">${esc(m.source || '')}</div></td><td>${thumbs(m.id, m.images, g0, true)}</td><td><a href="#" data-del="${esc(m.id)}">Delete</a></td></tr>`;
+      }).join('');
+      const dr = draft ? (() => {
+        const [nm, loc, co] = cells(draft.assetId);
+        return `<tr style="background:#f3f7ff"><td>${assetId ? esc(assetId) : `<select data-d="assetId"><option value="">Select asset</option>${assets.map((a) => `<option value="${esc(a.id)}" ${a.id === draft.assetId ? 'selected' : ''}>${esc(a.id)}</option>`).join('')}</select>`}</td><td>${nm}</td><td>${loc}</td><td>${co}</td><td><input type="datetime-local" data-d="taken" value="${esc(draft.taken)}"><select data-d="source" style="margin-top:6px">${SOURCES.map((s) => `<option ${s === draft.source ? 'selected' : ''}>${s}</option>`).join('')}</select></td><td>${thumbs('draft', draft.images, -1, true)}</td><td><button class="btn mini" data-dsave>Save</button> <button class="btn alt mini" data-dcancel>Cancel</button></td></tr>`;
+      })() : '';
+      host.innerHTML = `<div class="row sp" style="margin-bottom:12px"><span class="muted">${rows.length} maintenance item${rows.length === 1 ? '' : 's'} · ${gallery.length} image${gallery.length === 1 ? '' : 's'}</span><button class="btn green" data-addnew ${draft ? 'disabled' : ''}>＋ Add New Maintenance</button></div>
+      <div class="mgrid"><div class="scroll"><table class="tbl"><thead><tr>${['Asset ID', 'Asset Name', 'Asset Location', 'Coordinates', 'Date/Time Taken', 'Images', 'Action'].map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${dr}${body || (draft ? '' : `<tr><td colspan="7">No maintenance items${assetId ? ' for this asset' : ''}. Use Add New Maintenance.</td></tr>`)}</tbody></table></div>
+      <div class="viewer"><h2>Image Viewer</h2><div class="vframe" id="vf"><img id="vimg" alt="" draggable="false"></div>
+        <div class="vbar"><button class="btn alt mini" data-v="prev">‹ Previous</button><span id="vcount" class="muted"></span><button class="btn alt mini" data-v="next">Next ›</button></div>
+        <div class="vbar"><button class="btn alt mini" data-v="out" title="Zoom out">－</button><span id="vz" class="muted"></span><button class="btn alt mini" data-v="in" title="Zoom in">＋</button><button class="btn alt mini" data-v="reset">Reset</button></div>
+        <div class="vcap" id="vcap"></div></div></div><input type="file" id="mfile" accept="image/*" multiple hidden>`;
+      bind(); view();
+    }
+    function view() {
+      const img = $('#vimg', host), n = gallery.length;
+      if (sel >= n) sel = Math.max(0, n - 1);
+      const g = gallery[sel];
+      img.style.display = g ? '' : 'none';
+      $('#vf', host).querySelector('.empty')?.remove();
+      if (!g) $('#vf', host).insertAdjacentHTML('beforeend', '<div class="empty">No images yet. Upload an image to view it here.</div>');
+      else if (img.getAttribute('src') !== g.src) img.src = g.src;
+      img.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+      $('#vcount', host).textContent = n ? `${sel + 1} / ${n}` : '0 / 0';
+      $('#vz', host).textContent = Math.round(scale * 100) + '%';
+      const a = g ? info(g.m.assetId) : null;
+      $('#vcap', host).innerHTML = g ? `<b>${esc(g.m.assetId)}</b> – ${esc(a.title || '')}<br>${esc(fmtDT(g.m.taken))} · ${esc(g.m.source || '')}${validCoords(a || {}) ? `<br>${(+a.lat).toFixed(5)}, ${(+a.lng).toFixed(5)}` : ''}` : '';
+      $$('.thumb[data-g]', host).forEach((t) => t.classList.toggle('on', +t.dataset.g === sel));
+    }
+    const zoom = (s) => { scale = Math.min(8, Math.max(1, s)); if (scale === 1) tx = ty = 0; view(); };
+    const go = (d) => { if (!gallery.length) return; sel = (sel + d + gallery.length) % gallery.length; scale = 1; tx = ty = 0; view(); };
+    function readDraft() { $$('[data-d]', host).forEach((i) => { draft[i.dataset.d] = i.value; }); }
+    function bind() {
+      $$('.thumb[data-g]', host).forEach((t) => (t.onclick = () => { sel = +t.dataset.g; scale = 1; tx = ty = 0; view(); }));
+      $$('[data-v]', host).forEach((b) => (b.onclick = () => ({ prev: () => go(-1), next: () => go(1), in: () => zoom(scale * 1.5), out: () => zoom(scale / 1.5), reset: () => zoom(1) }[b.dataset.v]())));
+      const vf = $('#vf', host);
+      vf.onwheel = (e) => { if (!gallery.length) return; e.preventDefault(); zoom(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2)); };
+      vf.ondblclick = () => zoom(scale > 1 ? 1 : 2.5);
+      let drag = null;
+      vf.onpointerdown = (e) => { if (scale > 1) { drag = { x: e.clientX - tx, y: e.clientY - ty }; vf.setPointerCapture(e.pointerId); vf.style.cursor = 'grabbing'; } };
+      vf.onpointermove = (e) => { if (drag) { tx = e.clientX - drag.x; ty = e.clientY - drag.y; view(); } };
+      vf.onpointerup = () => { drag = null; vf.style.cursor = ''; };
+      const add = $('[data-addnew]', host); if (add) add.onclick = () => { draft = { assetId: assetId || '', taken: nowLocal(), source: SOURCES[0], images: [] }; draw(); };
+      $$('[data-d]', host).forEach((i) => (i.onchange = () => { readDraft(); draw(); }));
+      const dc = $('[data-dcancel]', host); if (dc) dc.onclick = () => { draft = null; draw(); };
+      const ds = $('[data-dsave]', host); if (ds) ds.onclick = () => {
+        readDraft();
+        if (!draft.assetId) return toast('Select an Asset ID.', 'err');
+        if (!draft.taken) return toast('Select the Date/Time the image was taken.', 'err');
+        if (!draft.images.length) return toast('Upload at least one image.', 'err');
+        MAINT.push({ id: nextMaintId(), ...draft });
+        if (!saveMaint()) { MAINT.pop(); return; }
+        draft = null; toast('Maintenance item added.'); draw();
+      };
+      $$('[data-addimg]', host).forEach((b) => (b.onclick = () => { if (draft) readDraft(); target = b.dataset.addimg; $('#mfile', host).click(); }));
+      $('#mfile', host).onchange = async (e) => {
+        const files = [...e.target.files].filter((f) => /^image\//.test(f.type)); e.target.value = '';
+        if (!files.length) return toast('Please choose image files.', 'err');
+        let imgs; try { imgs = await Promise.all(files.map(readImage)); } catch { return toast('Could not read the image.', 'err'); }
+        if (target === 'draft') draft.images.push(...imgs);
+        else { const m = MAINT.find((x) => x.id === target), before = [...m.images]; m.images.push(...imgs); if (!saveMaint()) m.images = before; else toast(`${imgs.length} image${imgs.length > 1 ? 's' : ''} added.`); }
+        draw();
+      };
+      $$('[data-rmimg]', host).forEach((b) => (b.onclick = () => {
+        const [k, i] = b.dataset.rmimg.split(':');
+        if (k === 'draft') draft.images.splice(+i, 1);
+        else { const m = MAINT.find((x) => x.id === k); m.images.splice(+i, 1); saveMaint(); }
+        draw();
+      }));
+      $$('[data-del]', host).forEach((b) => (b.onclick = (e) => { e.preventDefault(); if (!confirm('Delete this maintenance item and its images?')) return; MAINT = MAINT.filter((m) => m.id !== b.dataset.del); saveMaint(); draw(); }));
+    }
+    draw();
+  }
+  views.maintenance = () => {
+    app.innerHTML = '<h1>List of Maintenance Items</h1><p class="muted">Images from inspectors, in-cab technology, vehicles and garbage truck cameras, each linked to an asset ID and its coordinates.</p><div id="mt"></div>';
+    mountMaint($('#mt'));
+  };
   function assetTabs(host, st) {
     const { d, edit } = st, sub = sessionStorage.getItem('as') || 'details';
     const AF = (k, l) => `<div class="f"><label>${l}</label><input data-ak="${k}" value="${esc(d[k])}" ${k === 'id' || !edit ? 'readonly' : ''}></div>`;
@@ -470,8 +593,10 @@
       projects: projPanel('inflight', 'In-Flight Projects') + projPanel('future', 'Future Projects'),
       risks: riskPanel(),
       grants: grantTbl('In-flight Projects based on Grants Approval', grants.filter((g) => g.status === 'Approved')) + grantTbl('Pipeline Grants Submission', grants.filter((g) => g.status !== 'Approved')),
+      maintenance: '<div id="mt"></div>',
     }[sub];
-    host.innerHTML = `<div class="tbar">${['details', 'projects', 'risks', 'grants'].map((s) => `<button data-s="${s}" class="${s === sub ? 'on' : ''}">${s === 'risks' ? 'Risk' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>${body}${st.footer || ''}`;
+    host.innerHTML = `<div class="tbar">${['details', 'projects', 'risks', 'grants', 'maintenance'].map((s) => `<button data-s="${s}" class="${s === sub ? 'on' : ''}">${s === 'risks' ? 'Risk' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>${body}${st.footer || ''}`;
+    if (sub === 'maintenance') mountMaint($('#mt', host), { assetId: d.id });
     st.read = () => { if (edit) $$('[data-ak]', host).forEach((i) => { if (i.dataset.ak !== 'id') d[i.dataset.ak] = i.value; }); };
     $$('[data-s]', host).forEach((b) => (b.onclick = () => { st.read(); sessionStorage.setItem('as', b.dataset.s); assetTabs(host, st); }));
     if (sub === 'details') {
