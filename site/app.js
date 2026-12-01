@@ -129,7 +129,7 @@
     ['Grants', [['List of Grants', '#/list/grants']]],
     ['Risk', [['List of Risks', '#/risks']]],
     ['Maintenance', [['List of Maintenance Items', '#/maintenance']]],
-    ['Maintenance Prioritization', [['Maintenance Prioritization', '#/prioritization']]],
+    ['Maintenance Prioritization', [['Asset Prioritization', '#/prioritization'], ['Project Prioritization', '#/project-prioritization']]],
   ];
   const LISTS = {
     grants: ['List of Grants', ['Grant Name', 'Grant ID', 'Council', 'Amount', 'Status'], [['Parramatta Bridge Renewal', 'GR-1001', 'City of Parramatta', '$1,200,000', 'Approved'], ['Newcastle Road Resheeting', 'GR-1002', 'Newcastle', '$850,000', 'Submitted']]],
@@ -232,13 +232,13 @@
   }
 
   function tiles(map) { L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map); }
-  const tabs = ['project', 'asset', 'benefits', 'risk', 'financial', 'schedule', 'teambinder', 'audit'];
-  const tabName = { project: 'Project', asset: 'Asset', benefits: 'Benefits', risk: 'Risk', financial: 'Financial', schedule: 'Schedule', teambinder: 'TeamBinder', audit: 'Audit' };
+  const tabs = ['project', 'asset', 'benefits', 'risk', 'financial', 'schedule', 'teambinder', 'prioritization', 'audit'];
+  const tabName = { project: 'Project', asset: 'Asset', benefits: 'Benefits', risk: 'Risk', financial: 'Financial', schedule: 'Schedule', teambinder: 'TeamBinder', prioritization: 'Prioritization', audit: 'Audit' };
 
   function projectForm({ p, tab = 'project', isNew }) {
     if (isNew) p = mk('', '', {});
     const hdr = isNew ? '<h1>Create New Project</h1>' : `<div class="row sp"><h1>${esc(p.name)} <small class="muted">${esc(p.id)}</small></h1><button class="btn red" id="close">Initiate Project Closure</button></div>`;
-    const list = isNew ? tabs.filter((t) => t !== 'schedule') : tabs;
+    const list = isNew ? tabs.filter((t) => t !== 'schedule' && t !== 'prioritization') : tabs;
     const nav = `<div class="tbar">${list.map((t) => (isNew ? `<button class="${t === tab ? 'on' : ''}" data-t="${t}">${tabName[t]}</button>` : `<a class="${t === tab ? 'on' : ''}" href="#/project/${p.id}/${t}">${tabName[t]}</a>`)).join('')}</div>`;
     app.innerHTML = hdr + nav + '<div id="tab"></div>';
     const draftTab = (t) => { tabs_[t](p, isNew); };
@@ -384,6 +384,7 @@
       $('#tab').innerHTML = '<div class="panel"><h2>TeamBinder</h2><div class="body" style="text-align:center;padding:48px 0"><button class="btn" id="tbsync">Sync from TeamBinder</button><p class="muted" id="tbmsg"></p></div></div>';
       $('#tbsync').onclick = () => { $('#tbmsg').textContent = 'Last synced ' + new Date().toLocaleString('en-AU'); toast('Synced from TeamBinder.'); };
     },
+    prioritization(p) { mountPps($('#tab'), { first: p.id }); },
     audit(p) { $('#tab').innerHTML = '<div class="panel"><h2>Audit</h2><div class="body muted">No audit entries yet.</div></div>'; },
   };
 
@@ -618,7 +619,7 @@
     const MAXN = 10;
     let rows = [''];
     let result = '';
-    app.innerHTML = '<h1>Maintenance Prioritization</h1><p class="muted">Add up to 10 assets, then compare their maintenance priority scores.</p><div id="mpz"></div>';
+    app.innerHTML = '<h1>Asset Prioritization</h1><p class="muted">Add up to 10 assets, then compare their maintenance priority scores.</p><div id="mpz"></div>';
     const host = $('#mpz');
     const draw = () => {
       host.innerHTML = `<div class="panel"><div class="body">${rows.map((v, i) => `<div class="row" style="margin-bottom:8px"><div class="f" style="flex:1"><label>Asset ${i + 1}</label><select data-r="${i}"><option value="">Select asset</option>${assets.map((a) => `<option value="${esc(a.id)}" ${a.id === v ? 'selected' : ''}>${esc(a.id)} - ${esc(a.title)}</option>`).join('')}</select></div>${rows.length > 1 ? `<button class="btn alt" data-x="${i}" style="align-self:flex-end">Remove</button>` : ''}</div>`).join('')}
@@ -638,6 +639,58 @@
     };
     draw();
   };
+  // ---- Project prioritization (weighted multi-criteria score, 1-5 per criterion) ----
+  const PPS_ATTRS = [
+    { k: 'need', name: 'Asset need', measure: 'Maintenance priority score of the linked asset (automatic)', w: 25, auto: true },
+    { k: 'benefit', name: 'Benefit realisation', measure: 'Quantified safety, travel-time and economic benefits', w: 20 },
+    { k: 'roi', name: 'Return on investment', measure: 'Benefit-cost ratio / NPV per dollar', w: 20 },
+    { k: 'strategy', name: 'Strategic alignment', measure: 'Fit to network plan and government priorities', w: 10 },
+    { k: 'riskred', name: 'Risk reduction', measure: 'Reduction in the linked risk exposure', w: 10 },
+    { k: 'deliver', name: 'Deliverability', measure: 'Readiness, schedule slippage, resourcing', w: 10 },
+    { k: 'funding', name: 'Funding fit', measure: 'Grant availability and cost share', w: 5 },
+  ];
+  const PKEY = 'pamb.pps.v1';
+  const seedPps = { 'PROJ-1234': [3, 4, 4, 4, 3, 3], 'PROJ-5678': [4, 3, 5, 4, 4, 4], 'Pre-Gate-1': [4, 3, 3, 3, 2, 3], 'Pre-Gate-2': [3, 3, 4, 2, 2, 4], 'Pre-Gate-3': [2, 2, 3, 2, 3, 3], 'PROJ-111': [5, 4, 5, 4, 5, 4], 'PROJ-112': [3, 3, 4, 3, 2, 3], 'PROJ-113': [4, 4, 3, 5, 3, 5] };
+  let PPS;
+  try { PPS = JSON.parse(localStorage.getItem(PKEY)) || {}; } catch { PPS = {}; }
+  const manualOf = (id) => PPS[id] || seedPps[id] || [3, 3, 3, 3, 3, 3];
+  const projScores = (p) => [p.assetId && findAsset(p.assetId) ? weighted(scoresOf(p.assetId)) : 3, ...manualOf(p.id)];
+  const projWeighted = (sc) => PPS_ATTRS.reduce((s, a, i) => s + (+sc[i] || 0) * a.w / 100, 0);
+  function mountPps(host, { first } = {}) {
+    const MAXN = 10;
+    const rows = [first || ''];
+    let result = '', ranked = null;
+    const lbl = (p) => `${p.name} (${p.id})`;
+    host.innerHTML = '<h1 style="margin-top:0">Project Prioritization</h1><p class="muted">Add up to 10 projects, then compare. Each project is scored 1-5 on seven weighted criteria (5 = strongest case to proceed). The highest weighted score is recommended to proceed; all others are ranked in order.</p><div id="ppz"></div>';
+    const z = $('#ppz', host);
+    const table = () => {
+      const t = $('#ppres', z); if (!t) return;
+      ranked = rows.filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).map((id) => projects.find((p) => p.id === id)).filter(Boolean).map((p) => ({ p, sc: projScores(p) })).map((r) => ({ ...r, s: projWeighted(r.sc) })).sort((x, y) => y.s - x.s);
+      result = lbl(ranked[0].p);
+      $('#ppwin', z).value = result;
+      t.innerHTML = `<div class="panel"><h2>Ranking</h2><div class="body scroll"><table class="tbl cmp"><thead><tr><th style="width:6%">Rank</th><th style="width:20%">Project</th>${PPS_ATTRS.map((a) => `<th>${a.name.replace(' ', '<br>')} (${a.w}%)</th>`).join('')}<th style="width:9%">Priority<br>score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}${i ? '' : ' ★'}</td><td>${esc(lbl(r.p))}</td>${r.sc.map((n, j) => (PPS_ATTRS[j].auto ? `<td>${(+n).toFixed(2)}</td>` : `<td><select data-ps="${esc(r.p.id)}:${j - 1}">${[1, 2, 3, 4, 5].map((v) => `<option ${v === +n ? 'selected' : ''}>${v}</option>`).join('')}</select></td>`)).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table><p class="muted" style="margin-top:10px">★ Recommended to proceed. Scores are editable here and re-rank immediately; Asset need is calculated from the linked asset's maintenance priority score.</p></div></div>`;
+      $$('[data-ps]', t).forEach((s) => (s.onchange = () => {
+        const [pid, j] = s.dataset.ps.split(':'); const arr = manualOf(pid).slice(); arr[+j] = +s.value; PPS[pid] = arr;
+        try { localStorage.setItem(PKEY, JSON.stringify(PPS)); } catch { /* ignore */ }
+        table();
+      }));
+    };
+    const draw = (cmp) => {
+      z.innerHTML = `<div class="panel"><div class="body">${rows.map((v, i) => `<div class="row" style="margin-bottom:8px"><div class="f" style="flex:1"><label>Project ${i + 1}</label><select data-r="${i}"><option value="">Select project</option>${projects.map((p) => `<option value="${esc(p.id)}" ${p.id === v ? 'selected' : ''}>${esc(p.id)} - ${esc(p.name)}</option>`).join('')}</select></div>${rows.length > 1 ? `<button class="btn alt" data-x="${i}" style="align-self:flex-end">Remove</button>` : ''}</div>`).join('')}
+        <div class="row"><button class="btn alt" data-add ${rows.length >= MAXN ? 'disabled' : ''}>＋ Add Project (${rows.length}/${MAXN})</button><button class="btn" data-cmp>Compare</button></div>
+        <div class="f" style="margin-top:14px;max-width:560px"><label>Project to proceed (highest weighted score)</label><input readonly id="ppwin" value="" placeholder="Click Compare"></div></div></div><div id="ppres"></div>`;
+      $$('[data-r]', z).forEach((s) => (s.onchange = () => { rows[+s.dataset.r] = s.value; draw(); }));
+      $$('[data-x]', z).forEach((b) => (b.onclick = () => { rows.splice(+b.dataset.x, 1); draw(); }));
+      $('[data-add]', z).onclick = () => { if (rows.length < MAXN) { rows.push(''); draw(); } };
+      $('[data-cmp]', z).onclick = () => {
+        if (new Set(rows.filter(Boolean)).size < 2) { toast('Select at least two different projects to compare.', 'err'); return; }
+        table();
+      };
+      if (cmp) table();
+    };
+    draw();
+  }
+  views['project-prioritization'] = () => { app.innerHTML = '<div id="ppm"></div>'; mountPps($('#ppm')); };
   function assetTabs(host, st) {
     const { d, edit } = st, sub = sessionStorage.getItem('as') || 'details';
     const AF = (k, l) => `<div class="f"><label>${l}</label><input data-ak="${k}" value="${esc(d[k])}" ${k === 'id' || !edit ? 'readonly' : ''}></div>`;
