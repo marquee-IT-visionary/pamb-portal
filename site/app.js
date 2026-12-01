@@ -634,7 +634,7 @@
         const ranked = ids.map((id) => ({ a: findAsset(id), s: weighted(scoresOf(id)), sc: scoresOf(id) })).sort((x, y) => y.s - x.s);
         result = `${ranked[0].a.title} (${ranked[0].a.id})`;
         draw();
-        $('#mpres', host).innerHTML = `<div class="panel"><h2>Comparison</h2><div class="body scroll"><table class="tbl cmp"><thead><tr><th style="width:6%">Rank</th><th style="width:20%">Asset</th>${MPS_ATTRS.map((a) => `<th>${a.name.replace(' ', '<br>')} (${a.w}%)</th>`).join('')}<th style="width:10%">Priority<br>score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}</td><td style="text-align:left">${esc(r.a.title)} (${esc(r.a.id)})</td>${r.sc.map((n) => `<td>${n}</td>`).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table></div></div>`;
+        $('#mpres', host).innerHTML = `<div class="panel"><h2>Ranking</h2><div class="body scroll"><table class="tbl cmp"><thead><tr><th style="width:6%">Rank</th><th style="width:20%">Asset</th>${MPS_ATTRS.map((a) => `<th>${a.name.replace(' ', '<br>')} (${a.w}%)</th>`).join('')}<th style="width:10%">Priority<br>score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}</td><td style="text-align:left">${esc(r.a.title)} (${esc(r.a.id)})</td>${r.sc.map((n) => `<td>${n}</td>`).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table></div></div>`;
       };
     };
     draw();
@@ -668,15 +668,15 @@
       ranked = rows.filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).map((id) => projects.find((p) => p.id === id)).filter(Boolean).map((p) => ({ p, sc: projScores(p) })).map((r) => ({ ...r, s: projWeighted(r.sc) })).sort((x, y) => y.s - x.s);
       result = lbl(ranked[0].p);
       $('#ppwin', z).value = result;
-      t.innerHTML = `<div class="panel"><h2>Ranking</h2><div class="body scroll"><table class="tbl cmp"><thead><tr><th style="width:6%">Rank</th><th style="width:20%">Project</th>${PPS_ATTRS.map((a) => `<th>${a.name.replace(' ', '<br>')} (${a.w}%)</th>`).join('')}<th style="width:9%">Priority<br>score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}${i ? '' : ' ★'}</td><td>${esc(lbl(r.p))}</td>${r.sc.map((n, j) => (PPS_ATTRS[j].auto ? `<td>${(+n).toFixed(2)}</td>` : `<td><select data-ps="${esc(r.p.id)}:${j - 1}">${[1, 2, 3, 4, 5].map((v) => `<option ${v === +n ? 'selected' : ''}>${v}</option>`).join('')}</select></td>`)).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table><p class="muted" style="margin-top:10px">★ Recommended to proceed. Scores are editable here and re-rank immediately; Asset need is calculated from the linked asset's maintenance priority score.</p></div></div>`;
-      $$('[data-ps]', t).forEach((s) => (s.onchange = () => {
-        const [pid, j] = s.dataset.ps.split(':'); const arr = manualOf(pid).slice(); arr[+j] = +s.value; PPS[pid] = arr;
-        try { localStorage.setItem(PKEY, JSON.stringify(PPS)); } catch { /* ignore */ }
-        table();
-      }));
+      t.innerHTML = `<div class="panel"><h2>Ranking</h2><div class="body scroll"><table class="tbl cmp"><thead><tr><th style="width:6%">Rank</th><th style="width:20%">Project</th>${PPS_ATTRS.map((a) => `<th>${a.name.replace(' ', '<br>')} (${a.w}%)</th>`).join('')}<th style="width:9%">Priority<br>score</th></tr></thead><tbody>${ranked.map((r, i) => `<tr${i ? '' : ' style="background:#eaf6ea;font-weight:600"'}><td>${i + 1}${i ? '' : ' ★'}</td><td>${esc(lbl(r.p))}</td>${r.sc.map((n, j) => `<td>${PPS_ATTRS[j].auto ? (+n).toFixed(2) : n}</td>`).join('')}<td>${r.s.toFixed(2)}</td></tr>`).join('')}</tbody></table><p class="muted" style="margin-top:10px">★ Recommended to proceed. To change a score, edit it on the project's Prioritization tab. Asset need comes from the linked asset's maintenance priority score.</p></div></div>`;
+    };
+    const scoreBox = () => {
+      const p = projects.find((x) => x.id === first); if (!p) return '';
+      const sc = projScores(p);
+      return `<div class="pri"><span>Project priority score</span><b>${projWeighted(sc).toFixed(2)}</b><small>/ 5.00 &middot; highest score proceeds first</small></div><div class="panel" style="margin-bottom:16px"><h2>Project Priority Scoring</h2><div class="body scroll"><p class="muted">Score each criterion 1-5 (5 = strongest case to proceed). Asset need is calculated from the linked asset.</p><table class="tbl"><thead><tr><th>Criterion</th><th>Measure</th><th>Score (1-5)</th><th>Weight</th><th>Weighted</th></tr></thead><tbody>${PPS_ATTRS.map((a, i) => `<tr><td>${a.name}</td><td>${a.measure}</td><td>${a.auto ? (+sc[i]).toFixed(2) : `<select data-ps="${i - 1}">${[1, 2, 3, 4, 5].map((v) => `<option ${v === +sc[i] ? 'selected' : ''}>${v}</option>`).join('')}</select>`}</td><td>${a.w}%</td><td>${(sc[i] * a.w / 100).toFixed(2)}</td></tr>`).join('')}<tr><th colspan="3">Project priority score (max 5.00)</th><th>100%</th><th>${projWeighted(sc).toFixed(2)}</th></tr></tbody></table></div></div>`;
     };
     const draw = (cmp) => {
-      z.innerHTML = `<div class="panel"><div class="body">${rows.map((v, i) => `<div class="row" style="margin-bottom:8px"><div class="f" style="flex:1"><label>Project ${i + 1}</label><select data-r="${i}"><option value="">Select project</option>${projects.map((p) => `<option value="${esc(p.id)}" ${p.id === v ? 'selected' : ''}>${esc(p.id)} - ${esc(p.name)}</option>`).join('')}</select></div>${rows.length > 1 ? `<button class="btn alt" data-x="${i}" style="align-self:flex-end">Remove</button>` : ''}</div>`).join('')}
+      z.innerHTML = `${scoreBox()}<div class="panel"><div class="body">${rows.map((v, i) => `<div class="row" style="margin-bottom:8px"><div class="f" style="flex:1"><label>Project ${i + 1}</label><select data-r="${i}"><option value="">Select project</option>${projects.map((p) => `<option value="${esc(p.id)}" ${p.id === v ? 'selected' : ''}>${esc(p.id)} - ${esc(p.name)}</option>`).join('')}</select></div>${rows.length > 1 ? `<button class="btn alt" data-x="${i}" style="align-self:flex-end">Remove</button>` : ''}</div>`).join('')}
         <div class="row"><button class="btn alt" data-add ${rows.length >= MAXN ? 'disabled' : ''}>＋ Add Project (${rows.length}/${MAXN})</button><button class="btn" data-cmp>Compare</button></div>
         <div class="f" style="margin-top:14px;max-width:560px"><label>Project to proceed (highest weighted score)</label><input readonly id="ppwin" value="" placeholder="Click Compare"></div></div></div><div id="ppres"></div>`;
       $$('[data-r]', z).forEach((s) => (s.onchange = () => { rows[+s.dataset.r] = s.value; draw(); }));
@@ -686,6 +686,11 @@
         if (new Set(rows.filter(Boolean)).size < 2) { toast('Select at least two different projects to compare.', 'err'); return; }
         table();
       };
+      $$('[data-ps]', z).forEach((s) => (s.onchange = () => {
+        const arr = manualOf(first).slice(); arr[+s.dataset.ps] = +s.value; PPS[first] = arr;
+        try { localStorage.setItem(PKEY, JSON.stringify(PPS)); } catch { /* ignore */ }
+        draw(!!ranked);
+      }));
       if (cmp) table();
     };
     draw();
